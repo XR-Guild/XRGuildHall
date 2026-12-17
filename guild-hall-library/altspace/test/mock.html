@@ -1,0 +1,42 @@
+<!DOCTYPE html><html><body style="margin:0"><canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// A stand-in for Altspace's BS API: left-handed Unity space shown through a mirrored root, with the app's axis flip on glTF models.
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const scene=new THREE.Scene(), root=new THREE.Group(); root.scale.x=-1; scene.add(root); scene.add(new THREE.AmbientLight(0xffffff,.35));
+const calls=window.__calls={}, seats=[], hits=[], log=[]; const cnt=k=>calls[k]=(calls[k]??0)+1;
+class Vec{constructor(x=0,y=0,z=0,w){this.x=x;this.y=y;this.z=z;if(w!==undefined)this.w=w;for(const k of['x','y','z'])if(!Number.isFinite(this[k]))throw Error('bad vector '+[x,y,z]);}}
+const D=Math.PI/180, eul=v=>new THREE.Euler(v.x*D,v.y*D,v.z*D,'YXZ');
+class GameObject{constructor(c){cnt('GameObject');this.name=c.name;this.layer=c.layer??0;this.o=new THREE.Group();this.o.name=c.name;const p=c.localPosition,e=c.localEulerAngles;if(p)this.o.position.set(p.x,p.y,p.z);if(e)this.o.rotation.copy(eul(e));(c.parent?.o??root).add(this.o);this.h={};this.o.userData.go=this;}
+ async Async(){return this} On(e,f){(this.h[e]??=[]).push(f)} emit(e,d){(this.h[e]??[]).forEach(f=>f({detail:d}))}
+ async SetLocalEulerAngles(v){this.o.rotation.copy(eul(v))} async SetActive(v){this.o.visible=v}
+ async GetBounds(){const b=new THREE.Box3().setFromObject(this.o);const s=b.getSize(new THREE.Vector3());return{size:b.isEmpty()?new Vec():new Vec(s.x,s.y,s.z)}}
+ async AddComponent(c){cnt(c.constructor.name);c.go=this;await c.start?.(this);return c}}
+const comp=(n,start)=>({[n]:class{constructor(p={}){this.p=p}async start(g){await start?.call(this,g,this.p)}}})[n];
+const mesh=(g,geo)=>{g.geo=geo;g.mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({visible:false}));g.o.add(g.mesh)};
+const gl=new GLTFLoader();
+window.BS={Vector2:Vec,Vector3:Vec,Vector4:Vec,GameObject,SceneSettings:class{},
+ L:{UI:5,Invisible:21},LightType:{Spot:0,Directional:1,Point:2},LightShadows:{None:0},SeatViewMode:{UprightFollowYaw:1},
+ GLTF:comp('GLTF',async(g,p)=>{const r=await gl.loadAsync(p.url);const w=new THREE.Group();w.scale.x=-1;w.add(r.scene);g.o.add(w);if(g.o.name==='walls')w.traverse(m=>{if(m.isMesh){m.material=new THREE.MeshBasicMaterial({wireframe:true,color:0xff3366});m.visible=window.__walls===true;window.__wallMesh=m}});setTimeout(()=>g.emit('loaded'))}),
+ BoxCollider:comp('BoxCollider',(g,p)=>{if(g.layer===5){const m=new THREE.Mesh(new THREE.BoxGeometry(p.size.x,p.size.y,p.size.z),new THREE.MeshBasicMaterial({color:g.name.startsWith('Seat')?0x00e5ff:0xff00ff,wireframe:true}));m.userData.gizmo=true;m.visible=false;g.o.add(m);hits.push(m);m.userData.go=g}}),
+ MeshCollider:comp('MeshCollider',g=>{if(!g.geo)throw Error('no mesh')}),Cylinder:comp('Cylinder',(g,p)=>mesh(g,new THREE.CylinderGeometry(p.radiusTop,p.radiusBottom,p.height,p.radialSegments))),
+ Box:comp('Box',(g,p)=>mesh(g,new THREE.BoxGeometry(p.width,p.height,p.depth))),Plane:comp('Plane',(g,p)=>mesh(g,new THREE.PlaneGeometry(p.width,p.height))),
+ Material:comp('Material',(g,p)=>{g.mesh.material=new THREE.MeshBasicMaterial({color:new THREE.Color().setRGB(p.color.x,p.color.y,p.color.z,THREE.SRGBColorSpace),side:2})}),
+ Text:comp('Text',(g,p)=>{const c=document.createElement('canvas');const s=p.rectTransformSizeDelta;c.width=s.x*700;c.height=s.y*700;const x=c.getContext('2d');x.fillStyle=`rgb(${p.color.x*255},${p.color.y*255},${p.color.z*255})`;x.font=`${p.fontSize*70}px Georgia`;x.textAlign='center';x.textBaseline='middle';x.fillText(p.text,c.width/2,c.height/2);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+   // seen from -Z in left-handed space, reading left to right along +X
+   const m=new THREE.Mesh(new THREE.PlaneGeometry(s.x,s.y),new THREE.MeshBasicMaterial({map:t,transparent:true,side:2}));g.o.add(m)}),
+ Light:comp('Light',(g,p)=>{let l;if(p.type===1){l=new THREE.DirectionalLight(0xfff1d6,p.intensity*2);l.position.set(0,0,0);l.target.position.set(0,0,1)}else{l=new THREE.SpotLight(0xffe2ad,p.intensity*30,p.range,p.spotAngle*D/2,.5);l.target.position.set(0,0,1)}g.o.add(l,l.target)}),
+ Seat:comp('Seat',g=>{seats.push(g);const a=new THREE.ArrowHelper(new THREE.Vector3(0,0,1),new THREE.Vector3(0,.05,0),.45,0x00e5ff,.15,.1);a.visible=false;a.userData.gizmo=true;g.o.add(a)}),
+ Spawn:comp('Spawn'),VideoPlayer:comp('VideoPlayer'),Portal:comp('Portal'),
+ Scene:{GetInstance:()=>S}};
+BS.Spawn.prototype.Spawn=function(){window.__spawned=this.go.name};
+const S={async SetSettings(s){window.__settings=s},async WaitForUnityLoaded(){},OpenPage(u){log.push(u)}};
+const r=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true});r.setSize(1280,720);r.toneMapping=THREE.NoToneMapping;
+window.__shot=(p,l,fov=70,giz=false)=>{const c=new THREE.PerspectiveCamera(fov,16/9,.05,1500);c.position.set(...p);c.lookAt(...l);scene.traverse(o=>{if(o.userData.gizmo){o.visible=giz;o.traverse(x=>x.visible=giz)}});if(window.__wallMesh)window.__wallMesh.visible=giz==='walls';r.render(scene,c);return r.info.render};
+window.__r=r;window.__cover=(p,l,fov,as)=>{const c=new THREE.PerspectiveCamera(fov,as,.05,1500);c.position.set(...p);c.lookAt(...l);const h=[];root.children.forEach(o=>{if(/Guide|choice|guide/.test(o.name)){h.push(o);o.visible=false}});r.render(scene,c);h.forEach(o=>o.visible=true);return r.domElement.toDataURL('image/jpeg',.9)};window.__clickAll=()=>{for(const m of hits)if(!m.userData.go.name.startsWith('Seat'))m.userData.go.emit('click',{});return log};
+window.__seats=seats;window.__errs=[];addEventListener('unhandledrejection',e=>__errs.push(String(e.reason?.stack??e.reason)));
+const src=(await (await fetch('/altspace/world/script.js')).text()).replace(/models: "[^"]*"/,'models: "'+location.origin+'/altspace/models/"');
+const s=document.createElement('script');s.textContent=src;document.body.append(s);
+const L=console.log;console.log=(...a)=>{L(...a);if(String(a[0]).includes('DONE'))window.__done=true};
+dispatchEvent(new Event('bs-loaded'));
+</script></body></html>
