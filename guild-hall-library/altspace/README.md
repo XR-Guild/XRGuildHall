@@ -6,7 +6,7 @@ The V4 world (Evo's Arrival art, stained glass, benches, Library, garden) as a p
 
 | Folder | What |
 |---|---|
-| `world/` | `index.html` and `script.js`: upload these to the world on altvr.app (Edit world > Assets) |
+| `world/` | `index.html` and `script.js`: add these on altvr.app (Edit world > Assets). Live in world 6443 since 2026-12-17 |
 | `models/` | Zone GLBs, wall collision, four skies. Altspace won't host `.glb`, so they need a public https address, set as `CONFIG.models` at the top of `script.js` |
 | `images/` | Card (16:9) and header (21:9), rendered from this build |
 | `layout.json` | Spawn, seats, panels and screen, from the running V4 world |
